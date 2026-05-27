@@ -1,41 +1,36 @@
-<!-- D:\LCKD\yjj\uniapp-cli项目\src\components\CommonForm\Select\TreePicker.vue -->
+<!-- D:\LCKD\yjj\lc-form-pkg\components\lc-select\lc-select.vue -->
 <template>
 	<view class="lc-select-container" :class="[customClass]">
-		<!-- 1. 触发区域 -->
 		<view class="lc-select-trigger" :style="[mergedTriggerStyle]" @tap="handleTriggerTap">
 			<view class="lc-select-content" :style="{ justifyContent: contentJustify }">
-				<!-- 可编辑模式 -->
 				<input v-if="editable" class="lc-native-input" v-model="inputValue" :placeholder="placeholder" placeholder-class="lc-placeholder" :style="{ textAlign: align }" @input="onTyping" @focus="onInputFocus" @blur="onInputBlur" />
-				<!-- 普通展示模式 -->
 				<view v-else class="lc-display-text ellipsis" :style="{ justifyContent: contentJustify }">
 					<text v-if="displayText" class="val" :style="{ textAlign: align }">{{ displayText }}</text>
 					<text v-else class="placeholder" :style="{ textAlign: align }">{{ placeholder }}</text>
 				</view>
 			</view>
-
-			<!-- 右侧图标组：固定布局防止闪烁 -->
 			<view class="lc-icon-group" v-if="showArrow || (showClose && modelValue)">
 				<uni-icons v-if="showClose && modelValue" type="clear" size="18" color="#cbd5e1" class="icon-item" @tap.stop="onClear"></uni-icons>
-				<uni-icons v-if="showArrow" :type="isOpen ? 'down' : 'right'" size="14" color="#bbbbbb" class="arrow-icon icon-item"></uni-icons>
+				<uni-icons v-if="showArrow" :type="isOpen ? 'top' : 'bottom'" size="14" color="#bbbbbb" class="arrow-icon icon-item"></uni-icons>
 			</view>
 		</view>
 
 		<view v-if="isOpen" class="lc-select-mask" @tap="closeDropdown" @touchmove.stop.prevent></view>
 
-		<view v-if="isOpen" class="lc-select-dropdown" :class="[isAbove ? 'place-above' : 'place-below']" :style="[dropdownStyle]" @touchmove.stop.prevent>
+		<view v-if="isOpen" class="lc-select-dropdown" :class="[isAbove ? 'place-above' : 'place-below']" :style="[dropdownStyle, { maxHeight: dynamicMaxHeight + 'px' }]" @touchmove.stop.prevent>
 			<view v-if="filterable && !editable" class="lc-inner-search" @tap.stop>
 				<uni-icons type="search" size="18" color="#94a3b8"></uni-icons>
-				<input class="lc-search-field" v-model="searchKeyword" :placeholder="'搜索' + placeholder" />
+				<input class="lc-search-field" v-model="searchKeyword" :placeholder="'搜索' + placeholder" focus />
 			</view>
 			<scroll-view scroll-y class="lc-scroll-area" :style="{ maxHeight: (filterable && !editable ? dynamicMaxHeight - 55 : dynamicMaxHeight) + 'px' }" @tap.stop>
 				<view class="lc-list-wrap">
 					<view v-for="item in finalDisplayList" v-show="item._visible" :key="item[valueField]" class="lc-item-row" :class="{ 'is-active': isSelected(item) }" :style="{ paddingLeft: (mode === 'tree' ? item._level * 32 + 30 : 30) + 'rpx' }" @tap.stop="onNodeClick(item)">
 						<view v-if="mode === 'tree'" class="lc-tree-icon" @tap.stop="toggleExpand(item)">
-							<uni-icons v-if="item.children?.length" :type="item._expanded ? 'bottom' : 'right'" size="12" :color="isSelected(item) ? '#3366FF' : '#abb1be'"></uni-icons>
+							<uni-icons v-if="item.children?.length" :type="item._expanded ? 'bottom' : 'right'" size="12" :color="isSelected(item) ? 'var(--lc-primary-color, #3366FF)' : '#abb1be'"></uni-icons>
 						</view>
 						<view class="lc-item-content">
 							<text class="lc-label-text">{{ item[labelField] }}</text>
-							<uni-icons v-if="isSelected(item)" type="checkmarkempty" size="18" color="#3366FF"></uni-icons>
+							<uni-icons v-if="isSelected(item)" type="checkmarkempty" size="18" color="var(--lc-primary-color, #3366FF)"></uni-icons>
 						</view>
 					</view>
 					<view v-if="noResult" class="lc-no-data">无匹配数据</view>
@@ -46,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, getCurrentInstance, watch, onBeforeUnmount } from "vue";
+import { ref, computed, getCurrentInstance, watch, onBeforeUnmount, inject } from "vue";
 
 interface Props {
 	modelValue?: any;
@@ -68,7 +63,6 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
 	list: () => [],
-	options: undefined,
 	mode: "list",
 	editable: false,
 	filterable: false,
@@ -91,6 +85,10 @@ const dropdownPos = ref({ top: 0, left: 0, width: 0, bottom: 0 });
 const expandedKeys = ref(new Set<string | number>());
 const searchKeyword = ref("");
 const inputValue = ref("");
+const dynamicMaxHeight = ref(300);
+
+// --- 核心改动：注入环境上下文 ---
+const formItemContext = inject("lcFormItemContext", { insideFormItem: false });
 
 const contentJustify = computed(() => {
 	if (props.align === "right") return "flex-end";
@@ -164,14 +162,8 @@ onBeforeUnmount(() => lockScroll(false));
 const isSelected = (node: any) => {
 	if (!props.modelValue || !node) return false;
 	const val = props.emitMode === "object" ? props.modelValue[props.valueField] : props.modelValue;
-	const nodeVal = node[props.valueField];
-	if (val !== undefined && nodeVal !== undefined && val !== null && nodeVal !== null) {
-		return String(val) === String(nodeVal);
-	}
-	return false;
+	return String(val) === String(node[props.valueField]);
 };
-
-const dynamicMaxHeight = ref(400); // 默认最大高度（单位px）
 
 const openDropdown = () => {
 	const query = uni.createSelectorQuery().in(instance);
@@ -180,33 +172,29 @@ const openDropdown = () => {
 
 	query.exec((res) => {
 		if (!res || !res[0]) return;
-
 		const [containerRect, triggerRect] = res;
 		const sys = uni.getSystemInfoSync();
-		const offset = uni.upx2px(24);
-		const safeMargin = 30; // 距离屏幕边缘的安全距离
+		const safeMargin = 30;
 
-		// 1. 计算下方和上方剩余的空间
+		// --- 智能偏移逻辑 ---
+		// 如果在 FormItem 内部，偏移 24rpx；如果是独立使用（如通知筛选），偏移 0
+		const offset = formItemContext.insideFormItem ? uni.upx2px(24) : 0;
+
 		const spaceBelow = sys.windowHeight - triggerRect.bottom - offset - safeMargin;
 		const spaceAbove = triggerRect.top - safeMargin;
 
-		// 2. 智能判断方向：如果下面空间不够 (小于250px) 且上面空间更宽敞，就往上弹
 		if (spaceBelow < 250 && spaceAbove > spaceBelow) {
 			isAbove.value = true;
-			// 往上弹时，最大高度不能超过上方的空间，且最高不超过 400px
-			dynamicMaxHeight.value = Math.min(spaceAbove, 400);
-
+			dynamicMaxHeight.value = Math.min(spaceAbove, 300);
 			dropdownPos.value = {
-				top: 0, // 往上弹时 top 就不重要了，由 bottom 定位
+				top: 0,
 				left: containerRect.left,
 				width: containerRect.width,
-				bottom: sys.windowHeight - triggerRect.top + 4, // 距离底部的距离
+				bottom: sys.windowHeight - triggerRect.top + 4,
 			};
 		} else {
 			isAbove.value = false;
-			// 往下弹时，最大高度不能超过下方的空间，且最高不超过 400px
-			dynamicMaxHeight.value = Math.min(spaceBelow, 400);
-
+			dynamicMaxHeight.value = Math.min(spaceBelow, 300);
 			dropdownPos.value = {
 				top: triggerRect.bottom + offset + 4,
 				left: containerRect.left,
@@ -233,15 +221,12 @@ const onTyping = (e: any) => {
 	if (!isOpen.value) openDropdown();
 };
 const onInputBlur = () => {
-	setTimeout(() => {
-		closeDropdown();
-		emit("blur");
-	}, 200);
+	setTimeout(() => closeDropdown(), 200);
 };
 const onNodeClick = (node: any) => {
 	let res: any;
 	if (props.emitMode === "object") res = node;
-	else if (props.emitMode === "both") res = { value: node[props.valueField], label: node[props.labelField] };
+	else if (props.emitMode === "both") res = { [props.valueField]: node[props.valueField], [props.labelField]: node[props.labelField] };
 	else res = node[props.valueField];
 	emit("update:modelValue", res);
 	emit("change", node);
@@ -262,11 +247,11 @@ const closeDropdown = () => {
 </script>
 
 <style lang="scss" scoped>
+@import "../../styles/vars.css";
 .lc-select-container {
 	width: 100%;
 	position: relative;
 }
-
 .lc-select-trigger {
 	width: 100%;
 	display: flex;
@@ -283,7 +268,7 @@ const closeDropdown = () => {
 		width: 100%;
 		height: 100%;
 		font-size: 28rpx;
-		color: #333;
+		color: var(--lc-text-main, #333);
 		background: transparent;
 	}
 	.lc-display-text {
@@ -292,14 +277,13 @@ const closeDropdown = () => {
 		align-items: center;
 		.val {
 			font-size: 28rpx;
-			color: #333;
+			color: var(--lc-text-main, #333);
 		}
 		.placeholder {
-			color: #727a8e;
+			color: var(--lc-text-placeholder, #727a8e);
 			font-size: 28rpx;
 		}
 	}
-	/* 图标组容器：固定对齐 */
 	.lc-icon-group {
 		display: flex;
 		align-items: center;
@@ -311,14 +295,10 @@ const closeDropdown = () => {
 		}
 	}
 }
-
 .lc-select-mask {
 	position: fixed;
-	top: 0;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	z-index: 1999;
+	inset: 0;
+	z-index: 2999;
 	background: transparent;
 }
 .lc-select-dropdown {
@@ -326,14 +306,10 @@ const closeDropdown = () => {
 	z-index: 3001;
 	background: #fff;
 	border-radius: 12rpx;
-	/* 增加更有层次感的阴影 */
 	box-shadow: 0 12rpx 48rpx rgba(0, 0, 0, 0.15);
 	border: 1rpx solid #eeeeee;
 	overflow: hidden;
-
-	/* 进场动画 */
 	animation: fadeIn 0.2s ease-out;
-
 	&.place-above {
 		transform-origin: bottom;
 		margin-top: -10rpx;
@@ -367,7 +343,7 @@ const closeDropdown = () => {
 	&.is-active {
 		background: #eff6ff;
 		.lc-label-text {
-			color: #3366ff;
+			color: var(--lc-primary-color, #3366ff);
 			font-weight: bold;
 		}
 	}
