@@ -1,0 +1,12 @@
+:host, :root {
+    --lc-primary-color: #3b77ff;
+    --lc-text-main: #000000d9;
+    --lc-text-label: #727A8E;
+    --lc-text-placeholder: #abb1be;
+    --lc-text-error: #FB2526;
+    --lc-border-color: #f1f4f8;
+    --lc-border-color-divider: #f2f2f2;
+    --lc-bg-grey: #f8f9fb;
+    --lc-font-size-label: 28rpx;
+    --lc-font-size-input: 28rpx;
+}

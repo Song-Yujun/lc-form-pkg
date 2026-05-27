@@ -1,0 +1,27 @@
+{
+	"name": "@codeboyu/lc-form", 
+	"version": "1.0.0",
+	"description": "LC 表单组件库",
+	"main": "index.ts",
+	"scripts": {
+		"test": "echo \"Error: no test specified\" && exit 1"
+	},
+	"keywords": ["uniapp", "form", "codeboy"],
+	"author": "codeboy", 
+	"license": "ISC",
+	"type": "module",
+	"publishConfig": {
+		"access": "public"
+	},
+	"files": [
+		"components",
+		"styles",
+		"index.ts",
+		"env.d.ts",
+		"tsconfig.json"
+	],
+	"devDependencies": {
+		"@dcloudio/types": "^3.4.31",
+		"vue": "^3.5.34"
+	}
+}
