@@ -8,10 +8,17 @@
 import { provide } from "vue";
 
 interface Props {
-	model: Record<string, any>; // 表单数据对象
-	rules?: Record<string, any>; // 校验规则
-	customClass?: string; // 外部自定义类名
-	customStyle?: Record<string, any> | string; // 外部自定义样式
+	model: Record<string, any>;
+	rules?: Record<string, any>;
+	customClass?: string;
+	customStyle?: Record<string, any> | string;
+}
+
+interface FormField {
+	prop: string;
+	validate: () => Promise<true | string> | true | string;
+	clearValidate?: () => void;
+	resetField?: () => void;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -21,66 +28,87 @@ const props = withDefaults(defineProps<Props>(), {
 	customStyle: () => ({}),
 });
 
-/**
- * 定义事件
- * finish: 校验通过时触发，传递 model
- * finishFailed: 校验失败时触发，传递错误信息
- */
 const emit = defineEmits<{
 	(e: "finish", values: Record<string, any>): void;
 	(e: "finishFailed", errors: any[]): void;
 }>();
 
-// 收集所有子项的校验方法
-const fields: any[] = [];
-const registerField = (field: any) => fields.push(field);
+const fieldMap = new Map<string, FormField>();
 
-// 向下提供表单上下文
+const registerField = (field: FormField) => {
+	if (!field?.prop) return;
+	fieldMap.set(field.prop, field);
+};
+
+const unregisterField = (prop?: string) => {
+	if (!prop) return;
+	fieldMap.delete(prop);
+};
+
 provide("lcFormContext", {
 	model: props.model,
 	rules: props.rules,
 	registerField,
+	unregisterField,
 });
 
-/**
- * 核心逻辑：执行校验
- * 返回 true 或 错误数组
- */
-const validate = async () => {
-	let isPass = true;
+const getFields = (propsList?: string | string[]) => {
+	if (!propsList) return Array.from(fieldMap.values());
+
+	const propArray = Array.isArray(propsList) ? propsList : [propsList];
+	return propArray.map((prop) => fieldMap.get(prop)).filter(Boolean) as FormField[];
+};
+
+const runValidate = async (fields: FormField[]) => {
 	const errors: any[] = [];
 
 	for (const field of fields) {
 		const result = await field.validate();
 		if (result !== true) {
-			isPass = false;
 			errors.push({
 				prop: field.prop,
 				message: result,
+				errorMessage: result,
 			});
 		}
 	}
-	return isPass ? true : errors;
+
+	if (errors.length) {
+		return Promise.reject(errors);
+	}
+
+	return true;
 };
 
-/**
- * 【新增】统一提交方法
- * 供外部调用，例如 formRef.value.submit()
- */
+const validate = async () => runValidate(getFields());
+
+const validateField = async (propsList: string | string[]) => runValidate(getFields(propsList));
+
+const clearValidate = (propsList?: string | string[]) => {
+	getFields(propsList).forEach((field) => field.clearValidate?.());
+};
+
+const resetFields = (propsList?: string | string[]) => {
+	getFields(propsList).forEach((field) => field.resetField?.());
+};
+
 const submit = async () => {
-	const result = await validate();
-	if (result === true) {
-		// 校验通过，抛出 finish 事件，带上当前最新的数据
-		emit("finish", JSON.parse(JSON.stringify(props.model)));
-	} else {
-		// 校验失败，抛出失败事件
-		emit("finishFailed", result);
+	try {
+		await validate();
+		const values = JSON.parse(JSON.stringify(props.model));
+		emit("finish", values);
+		return values;
+	} catch (errors: any) {
+		emit("finishFailed", errors || []);
+		return Promise.reject(errors);
 	}
 };
 
-// 暴露属性和方法给父组件
 defineExpose({
 	validate,
+	validateField,
+	clearValidate,
+	resetFields,
 	submit,
 });
 </script>

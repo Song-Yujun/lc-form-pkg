@@ -11,7 +11,7 @@
 			</view>
 			<view class="lc-icon-group" v-if="showArrow || (showClose && modelValue)">
 				<uni-icons v-if="showClose && modelValue" type="clear" size="18" color="#cbd5e1" class="icon-item" @tap.stop="onClear"></uni-icons>
-				<uni-icons v-if="showArrow" :type="isOpen ? 'top' : 'bottom'" size="14" color="#bbbbbb" class="arrow-icon icon-item"></uni-icons>
+				<uni-icons v-if="showArrow" :type="isOpen ? 'bottom' : 'right'" size="14" color="#999999" class="arrow-icon icon-item"></uni-icons>
 			</view>
 		</view>
 
@@ -56,6 +56,7 @@ interface Props {
 	labelField?: string;
 	valueField?: string;
 	placeholder?: string;
+	displayLabel?: string;
 	align?: "left" | "right" | "center";
 	customStyle?: Record<string, any>;
 	customClass?: string;
@@ -72,6 +73,7 @@ const props = withDefaults(defineProps<Props>(), {
 	labelField: "text",
 	valueField: "id",
 	placeholder: "请选择",
+	displayLabel: "",
 	align: "left",
 	customStyle: () => ({}),
 	customClass: "",
@@ -129,6 +131,23 @@ const finalDisplayList = computed(() => {
 const noResult = computed(() => finalDisplayList.value.filter((i) => i._visible).length === 0);
 const displayText = computed(() => inputValue.value);
 
+const getSelectedValue = (value: any) => {
+	if (!value && value !== 0) return "";
+	if (props.emitMode === "object") return value?.[props.valueField];
+	return value;
+};
+
+const syncDisplayText = () => {
+	const val = getSelectedValue(props.modelValue);
+	if (!val && val !== 0) {
+		inputValue.value = "";
+		return;
+	}
+
+	const target = flattenedList.value.find((n) => String(n[props.valueField]) === String(val));
+	inputValue.value = target ? String(target[props.labelField] ?? "") : props.displayLabel || "";
+};
+
 const mergedTriggerStyle = computed(() => ({ minHeight: "50rpx", ...props.customStyle }));
 const dropdownStyle = computed(() => ({
 	left: dropdownPos.value.left + "px",
@@ -136,19 +155,10 @@ const dropdownStyle = computed(() => ({
 	...(isAbove.value ? { bottom: dropdownPos.value.bottom + "px" } : { top: dropdownPos.value.top + "px" }),
 }));
 
-watch(
-	() => props.modelValue,
-	(v) => {
-		if (!v && v !== 0) {
-			inputValue.value = "";
-			return;
-		}
-		const val = props.emitMode === "object" ? (v as any)?.[props.valueField] : v;
-		const target = flattenedList.value.find((n) => String(n[props.valueField]) === String(val));
-		inputValue.value = target ? target[props.labelField] : String(v);
-	},
-	{ immediate: true },
-);
+watch([() => props.modelValue, () => props.displayLabel, flattenedList], syncDisplayText, {
+	immediate: true,
+	deep: true,
+});
 
 const lockScroll = (lock: boolean) => {
 	// #ifdef H5

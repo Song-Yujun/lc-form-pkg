@@ -1,4 +1,3 @@
-<!-- D:\LCKD\yjj\lc-form-pkg\components\lc-form-item\lc-form-item.vue -->
 <template>
 	<view class="lc-form-item" :class="[`layout-${layout}`, variant ? `variant-${variant}` : '', { 'is-error': !!errorMsg }, customClass]" :style="[customStyle]">
 		<view class="lc-label-area" v-if="label">
@@ -16,7 +15,14 @@
 </template>
 
 <script setup lang="ts">
-import { inject, ref, onMounted, computed, provide } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
+
+interface FormRule {
+	required?: boolean;
+	pattern?: RegExp;
+	message?: string;
+	validator?: (...args: any[]) => any;
+}
 
 interface Props {
 	label?: string;
@@ -35,46 +41,120 @@ const props = withDefaults(defineProps<Props>(), {
 	customStyle: () => ({}),
 });
 
-// --- 核心改动：向子组件声明当前处于 FormItem 环境 ---
-provide("lcFormItemContext", {
-	insideFormItem: true,
-	layout: props.layout,
-});
-
 const formContext: any = inject("lcFormContext", null);
 const errorMsg = ref("");
+const initialValue = ref<any>(undefined);
+
+const cloneValue = (value: any) => {
+	if (value === undefined) return undefined;
+	try {
+		return JSON.parse(JSON.stringify(value));
+	} catch {
+		return value;
+	}
+};
+
+const getFieldValue = () => {
+	if (!props.prop || !formContext?.model) return undefined;
+	return formContext.model[props.prop];
+};
+
+const normalizeRules = (): FormRule[] => {
+	if (!props.prop || !formContext?.rules) return [];
+	const rules = formContext.rules[props.prop];
+	if (!rules) return [];
+	return Array.isArray(rules) ? rules : [rules];
+};
+
+const clearValidate = () => {
+	errorMsg.value = "";
+};
 
 const isRequired = computed(() => {
 	if (props.required) return true;
-	if (formContext?.rules && props.prop) {
-		const rules = formContext.rules[props.prop];
-		return Array.isArray(rules) && rules.some((r: any) => r.required);
-	}
-	return false;
+	return normalizeRules().some((rule) => rule.required);
 });
 
-const validate = () => {
+const runValidator = async (rule: FormRule, value: any) => {
+	if (!rule.validator) return "";
+
+	let result: any;
+	if (rule.validator.length >= 3) {
+		result = await rule.validator(rule, value, formContext.model);
+	} else if (rule.validator.length === 2) {
+		result = await rule.validator(value, formContext.model);
+	} else {
+		result = await rule.validator(value);
+	}
+
+	if (result === true || result === undefined) return "";
+	if (result === false) return rule.message || `${props.label || props.prop}校验未通过`;
+	if (typeof result === "string") return result;
+	if (result instanceof Error) return result.message;
+	return rule.message || `${props.label || props.prop}校验未通过`;
+};
+
+const validate = async () => {
 	if (!props.prop || !formContext) return true;
-	const value = formContext.model[props.prop];
-	const rules = formContext.rules?.[props.prop];
-	if (rules && Array.isArray(rules)) {
-		for (const rule of rules) {
-			if (rule.required && (value === "" || value === null || value === undefined)) {
-				errorMsg.value = rule.message || `${props.label}不能为空`;
-				return errorMsg.value;
-			}
-			if (rule.pattern && !rule.pattern.test(value)) {
-				errorMsg.value = rule.message || `${props.label}格式不正确`;
-				return errorMsg.value;
-			}
+
+	const value = getFieldValue();
+	const rules = normalizeRules();
+
+	for (const rule of rules) {
+		if (rule.required && (value === "" || value === null || value === undefined)) {
+			errorMsg.value = rule.message || `${props.label || props.prop}不能为空`;
+			return errorMsg.value;
+		}
+
+		if (rule.pattern && value !== "" && value !== null && value !== undefined && !rule.pattern.test(String(value))) {
+			errorMsg.value = rule.message || `${props.label || props.prop}格式不正确`;
+			return errorMsg.value;
+		}
+
+		const validatorMessage = await runValidator(rule, value);
+		if (validatorMessage) {
+			errorMsg.value = validatorMessage;
+			return errorMsg.value;
 		}
 	}
-	errorMsg.value = "";
+
+	clearValidate();
 	return true;
 };
 
+const resetField = () => {
+	if (!props.prop || !formContext?.model) return;
+	formContext.model[props.prop] = cloneValue(initialValue.value);
+	clearValidate();
+};
+
+provide("lcFormItemContext", {
+	insideFormItem: true,
+	layout: props.layout,
+	clearValidate,
+	validate,
+});
+
+watch(
+	() => getFieldValue(),
+	() => {
+		if (errorMsg.value) clearValidate();
+	},
+);
+
 onMounted(() => {
-	if (props.prop) formContext?.registerField({ prop: props.prop, validate });
+	initialValue.value = cloneValue(getFieldValue());
+	if (!props.prop) return;
+	formContext?.registerField({
+		prop: props.prop,
+		validate,
+		clearValidate,
+		resetField,
+	});
+});
+
+onBeforeUnmount(() => {
+	formContext?.unregisterField?.(props.prop);
 });
 </script>
 
